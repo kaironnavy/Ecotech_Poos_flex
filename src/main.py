@@ -1,7 +1,26 @@
-from persistencia.crear_bd import crear_tablas
+from persistencia.crear_bd import cargar_semillas, crear_tablas
 from presentacion.menu_empleados import menu_empleados
+from presentacion.menu_usuario import solicitar_login
+
+
+def main():
+    crear_tablas()
+    cargar_semillas()
+    while True:
+        print("\n=== BIENVENIDO A ECOTECH ===")
+        print("1. Iniciar sesión")
+        print("0. Salir")
+        opcion = input("Opción: ").strip()
+        if opcion == "1":
+            usuario_actual = solicitar_login()
+            if usuario_actual is not None:
+                menu_empleados(usuario_actual)
+                usuario_actual = None
+        elif opcion == "0":
+            break
+        else:
+            print("Elige 0 o 1.")
 
 
 if __name__ == "__main__":
-    crear_tablas()
-    menu_empleados()
+    main()

@@ -9,10 +9,19 @@ class EmpleadoDAO:
         cursor = conexion.cursor()
         marcador = "?" if obtener_motor() == "sqlite" else "%s"
         sql = f"""
-        INSERT INTO empleado (nombre, correo)
-        VALUES ({marcador}, {marcador})
+        INSERT INTO empleado (nombre, correo, direccion, salario, fecha_contrato)
+        VALUES ({marcador}, {marcador}, {marcador}, {marcador}, {marcador})
         """
-        cursor.execute(sql, (empleado.nombre, empleado.correo))
+        cursor.execute(
+            sql,
+            (
+                empleado.nombre,
+                empleado.correo,
+                empleado.direccion,
+                empleado.salario,
+                empleado.fecha_contrato,
+            ),
+        )
         empleado.id = cursor.lastrowid
         conexion.commit()
         conexion.close()
@@ -23,15 +32,20 @@ class EmpleadoDAO:
         conexion = abrir_conexion()
         cursor = conexion.cursor()
         sql = (
-            "SELECT id, nombre, correo "
+            "SELECT id, nombre, correo, direccion, salario, fecha_contrato "
             "FROM empleado ORDER BY id"
         )
         cursor.execute(sql)
         filas = cursor.fetchall()
         empleados = []
-        for id_empleado, nombre, correo in filas:
+        for id_empleado, nombre, correo, direccion, salario, fecha_contrato in filas:
             empleado = Empleado(
-                nombre=nombre, correo=correo, id=id_empleado
+                nombre=nombre,
+                correo=correo,
+                direccion=direccion,
+                salario=float(salario),
+                fecha_contrato=str(fecha_contrato),
+                id=id_empleado,
             )
             empleados.append(empleado)
         conexion.close()
@@ -43,7 +57,7 @@ class EmpleadoDAO:
         cursor = conexion.cursor()
         marcador = "?" if obtener_motor() == "sqlite" else "%s"
         sql = (
-            "SELECT id, nombre, correo "
+            "SELECT id, nombre, correo, direccion, salario, fecha_contrato "
             f"FROM empleado WHERE id = {marcador}"
         )
         cursor.execute(sql, (id_empleado,))
@@ -51,8 +65,15 @@ class EmpleadoDAO:
         conexion.close()
         if fila is None:
             return None
-        id_emp, nombre, correo = fila
-        return Empleado(nombre=nombre, correo=correo, id=id_emp)
+        id_emp, nombre, correo, direccion, salario, fecha_contrato = fila
+        return Empleado(
+            nombre=nombre,
+            correo=correo,
+            direccion=direccion,
+            salario=float(salario),
+            fecha_contrato=str(fecha_contrato),
+            id=id_emp,
+        )
 
     @staticmethod
     def actualizar(empleado):
@@ -60,10 +81,21 @@ class EmpleadoDAO:
         cursor = conexion.cursor()
         marcador = "?" if obtener_motor() == "sqlite" else "%s"
         sql = (
-            f"UPDATE empleado SET nombre = {marcador}, correo = {marcador} "
+            f"UPDATE empleado SET nombre = {marcador}, correo = {marcador}, "
+            f"direccion = {marcador}, salario = {marcador}, fecha_contrato = {marcador} "
             f"WHERE id = {marcador}"
         )
-        cursor.execute(sql, (empleado.nombre, empleado.correo, empleado.id))
+        cursor.execute(
+            sql,
+            (
+                empleado.nombre,
+                empleado.correo,
+                empleado.direccion,
+                empleado.salario,
+                empleado.fecha_contrato,
+                empleado.id,
+            ),
+        )
         filas = cursor.rowcount
         conexion.commit()
         conexion.close()

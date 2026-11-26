@@ -2,14 +2,18 @@ import sqlite3
 import pymysql
 from dominio.empleado import Empleado
 from dominio.departamento import Departamento
+from dominio.proyecto import Proyecto
 from persistencia.empleado_dao import EmpleadoDAO
 from persistencia.departamento_dao import DepartamentoDAO
+from persistencia.proyecto_dao import ProyectoDAO
+from dominio.reporte import imprimir_reportes
+from servicios.permisos import exigir_admin, exigir_sesion
+from presentacion.menu_indicadores import menu_indicadores
 
 IntegrityError = (sqlite3.IntegrityError, pymysql.err.IntegrityError)
 OperationalError = (sqlite3.OperationalError, pymysql.err.OperationalError)
 
 
-# --- ENTRADAS VALIDADAS POR CAMPO (CLASE 4) ---
 
 def solicitar_nombre():
     while True:
@@ -29,6 +33,34 @@ def solicitar_correo():
             print(f"Correo inválido: {error}")
 
 
+def solicitar_direccion():
+    while True:
+        valor = input("Dirección: ")
+        try:
+            return Empleado.validar_direccion(valor)
+        except ValueError as error:
+            print(f"Dirección inválida: {error}")
+
+
+def solicitar_salario():
+    while True:
+        texto = input("Salario: ").strip()
+        try:
+            valor = float(texto)
+            return Empleado.validar_salario(valor)
+        except ValueError:
+            print("Salario inválido: ingresa un número mayor que 0.")
+
+
+def solicitar_fecha_contrato():
+    while True:
+        valor = input("Fecha de contrato (AAAA-MM-DD): ")
+        try:
+            return Empleado.validar_fecha_contrato(valor)
+        except ValueError as error:
+            print(f"Fecha inválida: {error}")
+
+
 def solicitar_id(mensaje="ID del empleado: "):
     while True:
         texto = input(mensaje).strip()
@@ -42,12 +74,20 @@ def solicitar_id(mensaje="ID del empleado: "):
             return id_valor
 
 
-# --- CRUD DE EMPLEADO (CLASES 3, 4 Y 5) ---
 
 def crear_empleado():
     nombre = solicitar_nombre()
     correo = solicitar_correo()
-    empleado = Empleado(nombre=nombre, correo=correo)
+    direccion = solicitar_direccion()
+    salario = solicitar_salario()
+    fecha_contrato = solicitar_fecha_contrato()
+    empleado = Empleado(
+        nombre=nombre,
+        correo=correo,
+        direccion=direccion,
+        salario=salario,
+        fecha_contrato=fecha_contrato,
+    )
     try:
         EmpleadoDAO.insertar(empleado)
     except IntegrityError:
@@ -69,7 +109,11 @@ def listar_empleados():
         print("Todavía no hay empleados registrados.")
     else:
         for empleado in empleados:
-            print(f"{empleado.id}: {empleado.nombre} - {empleado.correo}")
+            print(
+                f"{empleado.id}: {empleado.nombre} - {empleado.correo} | "
+                f"Dir: {empleado.direccion} | Salario: {empleado.salario} | "
+                f"Contrato: {empleado.fecha_contrato}"
+            )
 
 
 def buscar_empleado():
@@ -94,12 +138,25 @@ def actualizar_empleado():
 
     nuevo_nombre = solicitar_nombre()
     nuevo_correo = solicitar_correo()
-    if nuevo_nombre == empleado.nombre and nuevo_correo == empleado.correo:
+    nueva_direccion = solicitar_direccion()
+    nuevo_salario = solicitar_salario()
+    nueva_fecha_contrato = solicitar_fecha_contrato()
+
+    if (
+        nuevo_nombre == empleado.nombre
+        and nuevo_correo == empleado.correo
+        and nueva_direccion == empleado.direccion
+        and nuevo_salario == empleado.salario
+        and nueva_fecha_contrato == empleado.fecha_contrato
+    ):
         print("Los datos son los mismos; no hay cambios.")
         return
 
     empleado.nombre = nuevo_nombre
     empleado.correo = nuevo_correo
+    empleado.direccion = nueva_direccion
+    empleado.salario = nuevo_salario
+    empleado.fecha_contrato = nueva_fecha_contrato
     try:
         filas = EmpleadoDAO.actualizar(empleado)
     except IntegrityError:
@@ -134,7 +191,6 @@ def eliminar_empleado():
             print("Empleado eliminado correctamente.")
 
 
-# --- RELACIÓN EMPLEADO - DEPARTAMENTO (CLASE 5) ---
 
 def seleccionar_departamento():
     departamentos = DepartamentoDAO.listar()
@@ -194,7 +250,6 @@ def mostrar_departamento():
         print(f"{empleado.id}: {empleado.nombre}")
 
 
-# --- CRUD DE DEPARTAMENTO ---
 
 def solicitar_nombre_departamento():
     while True:
@@ -278,24 +333,168 @@ def eliminar_departamento():
             print("Departamento eliminado correctamente.")
 
 
-# --- MENÚ PRINCIPAL (CLASE 4 Y CLASE 5) ---
 
-def menu_empleados():
+def solicitar_nombre_proyecto():
     while True:
-        print("\n--- MENÚ ECOTECH ---")
-        print("1. Registrar empleado")
-        print("2. Listar empleados")
-        print("3. Buscar empleado por ID")
-        print("4. Actualizar empleado")
-        print("5. Eliminar empleado")
-        print("6. Asignar departamento a empleado")
-        print("7. Mostrar departamento y sus empleados")
-        print("8. Crear departamento")
-        print("9. Listar departamentos")
-        print("10. Actualizar departamento")
-        print("11. Eliminar departamento")
-        print("0. Salir")
+        valor = input("Nombre del proyecto: ")
+        try:
+            return Proyecto.validar_nombre(valor)
+        except ValueError as error:
+            print(f"Nombre inválido: {error}")
+
+
+def crear_proyecto():
+    nombre = solicitar_nombre_proyecto()
+    proyecto = Proyecto(nombre=nombre)
+    try:
+        ProyectoDAO.insertar(proyecto)
+    except OperationalError:
+        print("No se pudo acceder a la base de datos.")
+    else:
+        print(f"Proyecto registrado. ID: {proyecto.id}")
+
+
+def listar_proyectos():
+    try:
+        proyectos = ProyectoDAO.listar()
+    except OperationalError:
+        print("No se pudo acceder a la base de datos.")
+        return
+
+    if not proyectos:
+        print("Todavía no hay proyectos registrados.")
+    else:
+        for proyecto in proyectos:
+            print(f"{proyecto.id}: {proyecto.nombre}")
+
+
+def buscar_proyecto():
+    id_proyecto = solicitar_id("ID del proyecto: ")
+    try:
+        proyecto = ProyectoDAO.buscar_por_id(id_proyecto)
+    except OperationalError:
+        print("No se pudo acceder a la base de datos.")
+        return
+
+    if proyecto is None:
+        print("No existe un proyecto con ese ID.")
+    else:
+        print(proyecto.mostrar_datos())
+
+
+def actualizar_proyecto():
+    proyecto = ProyectoDAO.buscar_por_id(solicitar_id("ID del proyecto: "))
+    if proyecto is None:
+        print("No existe un proyecto con ese ID.")
+        return
+
+    nuevo_nombre = solicitar_nombre_proyecto()
+    if nuevo_nombre == proyecto.nombre:
+        print("El nombre es el mismo; no hay cambios.")
+        return
+
+    proyecto.nombre = nuevo_nombre
+    try:
+        filas = ProyectoDAO.actualizar(proyecto)
+    except OperationalError:
+        print("No se pudo acceder a la base de datos.")
+    else:
+        if filas == 1:
+            print("Proyecto actualizado correctamente.")
+
+
+def eliminar_proyecto():
+    proyecto = ProyectoDAO.buscar_por_id(solicitar_id("ID del proyecto: "))
+    if proyecto is None:
+        print("No existe un proyecto con ese ID.")
+        return
+
+    print(f"Seleccionado: {proyecto.id} - {proyecto.nombre}")
+    confirmar = input("¿Confirmas eliminar este proyecto? (s/n): ").strip().lower()
+    if confirmar != "s":
+        print("Eliminación cancelada.")
+        return
+
+    try:
+        filas = ProyectoDAO.eliminar(proyecto.id)
+    except OperationalError:
+        print("No se pudo acceder a la base de datos.")
+    else:
+        if filas == 1:
+            print("Proyecto eliminado correctamente.")
+def consultar_mi_ficha(usuario_actual):
+    try:
+        exigir_sesion(usuario_actual)
+        empleado = EmpleadoDAO.buscar_por_id(usuario_actual["empleado_id"])
+    except PermissionError as error:
+        print(error)
+        return
+    except OperationalError:
+        print("No se pudo acceder a la base de datos.")
+        return
+
+    if empleado is None:
+        print("No se encontró la ficha laboral asociada a esta cuenta.")
+    else:
+        print(empleado.mostrar_datos())
+
+
+def ver_reportes(usuario_actual):
+    try:
+        exigir_admin(usuario_actual)
+    except PermissionError as error:
+        print(error)
+        return
+
+    id_dep = solicitar_id("ID del departamento para reporte específico: ")
+    empleados = EmpleadoDAO.listar()
+    departamento = DepartamentoDAO.buscar_con_empleados(id_dep)
+    if departamento is None:
+        print("No existe ese departamento.")
+        return
+    imprimir_reportes(empleados, departamento)
+
+
+
+def menu_empleados(usuario_actual):
+    while True:
+        print(f"\n--- MENÚ ECOTECH (Usuario: {usuario_actual['nombre_usuario']} | Rol: {usuario_actual['rol']}) ---")
+        print("1. Registrar empleado [Admin]")
+        print("2. Listar empleados [Admin]")
+        print("3. Buscar empleado por ID [Admin]")
+        print("4. Actualizar empleado [Admin]")
+        print("5. Eliminar empleado [Admin]")
+        print("6. Asignar departamento a empleado [Admin]")
+        print("7. Mostrar departamento y sus empleados [Admin]")
+        print("8. Crear departamento [Admin]")
+        print("9. Listar departamentos [Admin]")
+        print("10. Actualizar departamento [Admin]")
+        print("11. Eliminar departamento [Admin]")
+        print("12. Crear proyecto [Admin]")
+        print("13. Listar proyectos [Admin]")
+        print("14. Buscar proyecto por ID [Admin]")
+        print("15. Actualizar proyecto [Admin]")
+        print("16. Eliminar proyecto [Admin]")
+        print("17. Consultar mi ficha laboral")
+        print("18. Reportes de empleados (Polimorfismo) [Admin]")
+        print("19. Indicadores económicos (UF)")
+        print("0. Cerrar sesión")
         opcion = input("Opción: ").strip()
+
+        if opcion == "17":
+            consultar_mi_ficha(usuario_actual)
+            continue
+        if opcion == "19":
+            menu_indicadores(usuario_actual)
+            continue
+        if opcion == "0":
+            break
+
+        try:
+            exigir_admin(usuario_actual)
+        except PermissionError as error:
+            print(error)
+            continue
 
         if opcion == "1":
             crear_empleado()
@@ -319,7 +518,17 @@ def menu_empleados():
             actualizar_departamento()
         elif opcion == "11":
             eliminar_departamento()
-        elif opcion == "0":
-            break
+        elif opcion == "12":
+            crear_proyecto()
+        elif opcion == "13":
+            listar_proyectos()
+        elif opcion == "14":
+            buscar_proyecto()
+        elif opcion == "15":
+            actualizar_proyecto()
+        elif opcion == "16":
+            eliminar_proyecto()
+        elif opcion == "18":
+            ver_reportes(usuario_actual)
         else:
-            print("Elige una opción válida entre 0 y 11.")
+            print("Elige una opción válida entre 0 y 19.")
