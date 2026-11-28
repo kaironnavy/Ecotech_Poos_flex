@@ -1,4 +1,5 @@
-from persistencia.crear_bd import cargar_semillas, crear_tablas
+from persistencia.crear_bd import crear_tablas
+from persistencia.semillas import cargar_semillas
 from presentacion.menu_empleados import menu_empleados
 from presentacion.menu_usuario import solicitar_login
 
