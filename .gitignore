@@ -221,3 +221,6 @@ __marimo__/
 
 ecotech.db
 .env
+
+# EcoTech: bases de datos locales y de prueba
+*.db
