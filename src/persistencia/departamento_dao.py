@@ -1,20 +1,18 @@
 from dominio.departamento import Departamento
 from dominio.empleado import Empleado
-from persistencia.conexion import abrir_conexion, obtener_motor
+from persistencia.conexion import abrir_conexion, obtener_motor, transaccion
 
 
 class DepartamentoDAO:
     @staticmethod
     def insertar(departamento):
-        conexion = abrir_conexion()
-        cursor = conexion.cursor()
         marcador = "?" if obtener_motor() == "sqlite" else "%s"
         sql = f"INSERT INTO departamento (nombre) VALUES ({marcador})"
-        cursor.execute(sql, (departamento.nombre,))
-        departamento.id = cursor.lastrowid
-        conexion.commit()
-        conexion.close()
-        return departamento
+        # Unidad 4: rollback y cierre de la conexión aunque la sentencia falle
+        with transaccion() as cursor:
+            cursor.execute(sql, (departamento.nombre,))
+            departamento.id = cursor.lastrowid
+            return departamento
 
     @staticmethod
     def listar():
@@ -45,27 +43,23 @@ class DepartamentoDAO:
 
     @staticmethod
     def actualizar(departamento):
-        conexion = abrir_conexion()
-        cursor = conexion.cursor()
         marcador = "?" if obtener_motor() == "sqlite" else "%s"
         sql = f"UPDATE departamento SET nombre = {marcador} WHERE id = {marcador}"
-        cursor.execute(sql, (departamento.nombre, departamento.id))
-        filas = cursor.rowcount
-        conexion.commit()
-        conexion.close()
-        return filas
+        # Unidad 4: rollback y cierre de la conexión aunque la sentencia falle
+        with transaccion() as cursor:
+            cursor.execute(sql, (departamento.nombre, departamento.id))
+            filas = cursor.rowcount
+            return filas
 
     @staticmethod
     def eliminar(id_dep):
-        conexion = abrir_conexion()
-        cursor = conexion.cursor()
         marcador = "?" if obtener_motor() == "sqlite" else "%s"
         sql = f"DELETE FROM departamento WHERE id = {marcador}"
-        cursor.execute(sql, (id_dep,))
-        filas = cursor.rowcount
-        conexion.commit()
-        conexion.close()
-        return filas
+        # Unidad 4: rollback y cierre de la conexión aunque la sentencia falle
+        with transaccion() as cursor:
+            cursor.execute(sql, (id_dep,))
+            filas = cursor.rowcount
+            return filas
 
     @staticmethod
     def buscar_con_empleados(id_dep):
