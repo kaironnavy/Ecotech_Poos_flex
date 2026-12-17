@@ -1,2 +1,4 @@
 PyMySQL==1.2.4
 python-dotenv==1.2.4
+bcrypt==5.1.0
+requests==2.34.2

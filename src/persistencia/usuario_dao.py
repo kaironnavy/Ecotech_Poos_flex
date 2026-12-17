@@ -1,25 +1,23 @@
 from dominio.usuario import Usuario
-from persistencia.conexion import abrir_conexion, obtener_motor
+from persistencia.conexion import abrir_conexion, obtener_motor, transaccion
 
 
 class UsuarioDAO:
     @staticmethod
     def insertar(usuario):
-        conexion = abrir_conexion()
-        cursor = conexion.cursor()
         marcador = "?" if obtener_motor() == "sqlite" else "%s"
         sql = f"""
         INSERT INTO usuario (empleado_id, nombre_usuario, password_hash, rol)
         VALUES ({marcador}, {marcador}, {marcador}, {marcador})
         """
-        cursor.execute(
-            sql,
-            (usuario.empleado_id, usuario.nombre_usuario, usuario.password_hash, usuario.rol),
-        )
-        usuario.id = cursor.lastrowid
-        conexion.commit()
-        conexion.close()
-        return usuario
+        # Unidad 4: rollback y cierre de la conexión aunque la sentencia falle
+        with transaccion() as cursor:
+            cursor.execute(
+                sql,
+                (usuario.empleado_id, usuario.nombre_usuario, usuario.password_hash, usuario.rol),
+            )
+            usuario.id = cursor.lastrowid
+            return usuario
 
     @staticmethod
     def buscar_por_nombre(nombre_usuario):
@@ -38,3 +36,15 @@ class UsuarioDAO:
             return None
         id_u, id_e, nombre, hash_pw, rol = fila
         return Usuario(nombre, hash_pw, id_e, id=id_u, rol=rol)
+
+    @staticmethod
+    def nombre_por_id(id_usuario):
+        """Unidad 4: nombre de la cuenta que cerró un proyecto o revisó un registro."""
+        conexion = abrir_conexion()
+        cursor = conexion.cursor()
+        marcador = "?" if obtener_motor() == "sqlite" else "%s"
+        sql = f"SELECT nombre_usuario FROM usuario WHERE id = {marcador}"
+        cursor.execute(sql, (id_usuario,))
+        fila = cursor.fetchone()
+        conexion.close()
+        return fila[0] if fila else None
