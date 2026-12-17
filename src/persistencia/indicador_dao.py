@@ -1,10 +1,13 @@
+"""Acceso a la tabla indicador (valores de la UF guardados)."""
 from dominio.indicador import Indicador
 from persistencia.conexion import abrir_conexion, obtener_motor
 
 
 class IndicadorDAO:
+    """Guarda y lee indicadores económicos."""
     @staticmethod
     def guardar(indicador):
+        """Si ya hay un valor para ese código y fecha lo actualiza; si no, lo inserta."""
         conexion = abrir_conexion()
         cursor = conexion.cursor()
         marcador = "?" if obtener_motor() == "sqlite" else "%s"
@@ -24,6 +27,7 @@ class IndicadorDAO:
 
     @staticmethod
     def ultimo(codigo="uf"):
+        """El valor más reciente guardado. Sirve de respaldo cuando la API falla."""
         conexion = abrir_conexion()
         cursor = conexion.cursor()
         marcador = "?" if obtener_motor() == "sqlite" else "%s"

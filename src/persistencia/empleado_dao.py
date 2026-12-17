@@ -1,16 +1,19 @@
+"""Acceso a la tabla empleado."""
 from dominio.empleado import Empleado
 from persistencia.conexion import abrir_conexion, obtener_motor, transaccion
 
 
 class EmpleadoDAO:
+    """Consultas SQL de empleados (CRUD)."""
     @staticmethod
     def insertar(empleado):
+        """Guarda el empleado y le asigna el ID generado. El correo es UNIQUE en la BD."""
         marcador = "?" if obtener_motor() == "sqlite" else "%s"
         sql = f"""
         INSERT INTO empleado (nombre, correo, direccion, salario, fecha_contrato)
         VALUES ({marcador}, {marcador}, {marcador}, {marcador}, {marcador})
         """
-        # Unidad 4: rollback y cierre de la conexión aunque la sentencia falle
+        # Rollback y cierre de la conexión aunque la sentencia falle
         with transaccion() as cursor:
             cursor.execute(
                 sql,
@@ -27,6 +30,7 @@ class EmpleadoDAO:
 
     @staticmethod
     def listar():
+        """Todos los empleados como objetos Empleado."""
         conexion = abrir_conexion()
         cursor = conexion.cursor()
         sql = (
@@ -41,6 +45,7 @@ class EmpleadoDAO:
                 nombre=nombre,
                 correo=correo,
                 direccion=direccion,
+                # MySQL devuelve el salario como Decimal y la fecha como date
                 salario=float(salario),
                 fecha_contrato=str(fecha_contrato),
                 id=id_empleado,
@@ -51,6 +56,7 @@ class EmpleadoDAO:
 
     @staticmethod
     def buscar_por_id(id_empleado):
+        """El empleado con ese ID, o None si no existe."""
         conexion = abrir_conexion()
         cursor = conexion.cursor()
         marcador = "?" if obtener_motor() == "sqlite" else "%s"
@@ -75,13 +81,14 @@ class EmpleadoDAO:
 
     @staticmethod
     def actualizar(empleado):
+        """Actualiza los datos del empleado. Retorna la cantidad de filas cambiadas."""
         marcador = "?" if obtener_motor() == "sqlite" else "%s"
         sql = (
             f"UPDATE empleado SET nombre = {marcador}, correo = {marcador}, "
             f"direccion = {marcador}, salario = {marcador}, fecha_contrato = {marcador} "
             f"WHERE id = {marcador}"
         )
-        # Unidad 4: rollback y cierre de la conexión aunque la sentencia falle
+        # Rollback y cierre de la conexión aunque la sentencia falle
         with transaccion() as cursor:
             cursor.execute(
                 sql,
@@ -99,10 +106,11 @@ class EmpleadoDAO:
 
     @staticmethod
     def actualizar_departamento(empleado):
+        """Guarda el departamento del empleado (NULL si no tiene)."""
         marcador = "?" if obtener_motor() == "sqlite" else "%s"
         id_dep = empleado.departamento.id if empleado.departamento else None
         sql = f"UPDATE empleado SET departamento_id = {marcador} WHERE id = {marcador}"
-        # Unidad 4: rollback y cierre de la conexión aunque la sentencia falle
+        # Rollback y cierre de la conexión aunque la sentencia falle
         with transaccion() as cursor:
             cursor.execute(sql, (id_dep, empleado.id))
             filas = cursor.rowcount
@@ -110,9 +118,10 @@ class EmpleadoDAO:
 
     @staticmethod
     def eliminar(id_empleado):
+        """Borra el empleado. Si tiene cuenta, asignaciones u horas, la FK lo impide."""
         marcador = "?" if obtener_motor() == "sqlite" else "%s"
         sql = f"DELETE FROM empleado WHERE id = {marcador}"
-        # Unidad 4: rollback y cierre de la conexión aunque la sentencia falle
+        # Rollback y cierre de la conexión aunque la sentencia falle
         with transaccion() as cursor:
             cursor.execute(sql, (id_empleado,))
             filas = cursor.rowcount

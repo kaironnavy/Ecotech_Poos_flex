@@ -1,8 +1,11 @@
+"""Clase Empleado y las validaciones de sus datos."""
 from datetime import date
 from dominio.departamento import Departamento
 
 
 class Empleado:
+    """Empleado de EcoTech. Cada dato se valida en su setter antes de guardarse."""
+    # Largos mínimos y máximos de los campos de texto
     MIN_NOMBRE = 2
     MAX_NOMBRE = 80
     MIN_CORREO = 5
@@ -17,10 +20,12 @@ class Empleado:
         self.direccion = direccion
         self.salario = salario
         self.fecha_contrato = fecha_contrato
+        # El departamento se asigna después con Departamento.agregar_empleado()
         self.departamento = None
 
     @staticmethod
     def validar_nombre(nombre):
+        """Quita los espacios de los extremos y revisa el largo."""
         if not isinstance(nombre, str):
             raise ValueError("El nombre debe ser texto.")
         nombre = nombre.strip()
@@ -30,6 +35,7 @@ class Empleado:
 
     @staticmethod
     def validar_correo(correo):
+        """Revisa el formato: sin espacios, un solo @ y un dominio con punto."""
         if not isinstance(correo, str):
             raise ValueError("El correo debe ser texto.")
         correo = correo.strip()
@@ -50,6 +56,7 @@ class Empleado:
 
     @staticmethod
     def validar_direccion(direccion):
+        """Quita los espacios de los extremos y revisa el largo."""
         if not isinstance(direccion, str):
             raise ValueError("La dirección debe ser texto.")
         direccion = direccion.strip()
@@ -59,6 +66,7 @@ class Empleado:
 
     @staticmethod
     def validar_salario(salario):
+        """El salario debe ser un número mayor que 0 (no se acepta True/False)."""
         if isinstance(salario, bool) or not isinstance(salario, (int, float)):
             raise ValueError("El salario debe ser numérico.")
         if salario <= 0:
@@ -67,6 +75,7 @@ class Empleado:
 
     @staticmethod
     def validar_fecha_contrato(fecha_contrato):
+        """Acepta un date o un texto AAAA-MM-DD y lo deja como texto."""
         if isinstance(fecha_contrato, date):
             return fecha_contrato.isoformat()
         if not isinstance(fecha_contrato, str):
@@ -78,6 +87,7 @@ class Empleado:
             raise ValueError("La fecha de contrato debe tener formato AAAA-MM-DD (ej. 2026-10-20).")
         return fecha_limpia
 
+    # Propiedades: cada setter llama a su validación
     @property
     def nombre(self):
         return self._nombre
@@ -124,11 +134,13 @@ class Empleado:
 
     @departamento.setter
     def departamento(self, valor):
+        """Solo acepta un Departamento o None."""
         if valor is not None and not isinstance(valor, Departamento):
             raise ValueError("Asigna un Departamento o None.")
         self._departamento = valor
 
     def mostrar_datos(self) -> str:
+        """Texto con los datos del empleado para mostrar en consola."""
         return f""" nombre: {self.nombre}
                     correo: {self.correo}
                     direccion: {self.direccion}
