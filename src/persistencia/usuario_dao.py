@@ -1,16 +1,19 @@
+"""Acceso a la tabla usuario."""
 from dominio.usuario import Usuario
 from persistencia.conexion import abrir_conexion, obtener_motor, transaccion
 
 
 class UsuarioDAO:
+    """Consultas SQL de las cuentas de usuario."""
     @staticmethod
     def insertar(usuario):
+        """Guarda la cuenta con el hash de la contraseña."""
         marcador = "?" if obtener_motor() == "sqlite" else "%s"
         sql = f"""
         INSERT INTO usuario (empleado_id, nombre_usuario, password_hash, rol)
         VALUES ({marcador}, {marcador}, {marcador}, {marcador})
         """
-        # Unidad 4: rollback y cierre de la conexión aunque la sentencia falle
+        # Rollback y cierre de la conexión aunque la sentencia falle
         with transaccion() as cursor:
             cursor.execute(
                 sql,
@@ -21,6 +24,7 @@ class UsuarioDAO:
 
     @staticmethod
     def buscar_por_nombre(nombre_usuario):
+        """La cuenta con ese nombre de usuario, o None. Se usa en el login."""
         conexion = abrir_conexion()
         cursor = conexion.cursor()
         marcador = "?" if obtener_motor() == "sqlite" else "%s"
@@ -39,7 +43,7 @@ class UsuarioDAO:
 
     @staticmethod
     def nombre_por_id(id_usuario):
-        """Unidad 4: nombre de la cuenta que cerró un proyecto o revisó un registro."""
+        """Nombre de la cuenta que cerró un proyecto o revisó un registro."""
         conexion = abrir_conexion()
         cursor = conexion.cursor()
         marcador = "?" if obtener_motor() == "sqlite" else "%s"

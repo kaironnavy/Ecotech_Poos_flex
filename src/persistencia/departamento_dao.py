@@ -1,14 +1,18 @@
+"""Acceso a la tabla departamento."""
 from dominio.departamento import Departamento
 from dominio.empleado import Empleado
 from persistencia.conexion import abrir_conexion, obtener_motor, transaccion
 
 
 class DepartamentoDAO:
+    """Consultas SQL de departamentos (CRUD)."""
     @staticmethod
     def insertar(departamento):
+        """Guarda el departamento y le asigna el ID que generó la BD."""
+        # ? en SQLite y %s en MySQL; los valores nunca se pegan al texto SQL
         marcador = "?" if obtener_motor() == "sqlite" else "%s"
         sql = f"INSERT INTO departamento (nombre) VALUES ({marcador})"
-        # Unidad 4: rollback y cierre de la conexión aunque la sentencia falle
+        # Rollback y cierre de la conexión aunque la sentencia falle
         with transaccion() as cursor:
             cursor.execute(sql, (departamento.nombre,))
             departamento.id = cursor.lastrowid
@@ -16,6 +20,7 @@ class DepartamentoDAO:
 
     @staticmethod
     def listar():
+        """Todos los departamentos ordenados por ID."""
         conexion = abrir_conexion()
         cursor = conexion.cursor()
         sql = "SELECT id, nombre FROM departamento ORDER BY id"
@@ -29,6 +34,7 @@ class DepartamentoDAO:
 
     @staticmethod
     def buscar_por_id(id_dep):
+        """El departamento con ese ID, o None si no existe."""
         conexion = abrir_conexion()
         cursor = conexion.cursor()
         marcador = "?" if obtener_motor() == "sqlite" else "%s"
@@ -43,9 +49,10 @@ class DepartamentoDAO:
 
     @staticmethod
     def actualizar(departamento):
+        """Cambia el nombre. Retorna la cantidad de filas actualizadas."""
         marcador = "?" if obtener_motor() == "sqlite" else "%s"
         sql = f"UPDATE departamento SET nombre = {marcador} WHERE id = {marcador}"
-        # Unidad 4: rollback y cierre de la conexión aunque la sentencia falle
+        # Rollback y cierre de la conexión aunque la sentencia falle
         with transaccion() as cursor:
             cursor.execute(sql, (departamento.nombre, departamento.id))
             filas = cursor.rowcount
@@ -53,9 +60,10 @@ class DepartamentoDAO:
 
     @staticmethod
     def eliminar(id_dep):
+        """Borra el departamento. Si tiene empleados, la clave foránea no lo permite."""
         marcador = "?" if obtener_motor() == "sqlite" else "%s"
         sql = f"DELETE FROM departamento WHERE id = {marcador}"
-        # Unidad 4: rollback y cierre de la conexión aunque la sentencia falle
+        # Rollback y cierre de la conexión aunque la sentencia falle
         with transaccion() as cursor:
             cursor.execute(sql, (id_dep,))
             filas = cursor.rowcount
@@ -63,6 +71,7 @@ class DepartamentoDAO:
 
     @staticmethod
     def buscar_con_empleados(id_dep):
+        """El departamento con sus empleados, en una sola consulta con LEFT JOIN."""
         conexion = abrir_conexion()
         cursor = conexion.cursor()
         marcador = "?" if obtener_motor() == "sqlite" else "%s"
@@ -80,6 +89,7 @@ class DepartamentoDAO:
             return None
         departamento = Departamento(filas[0][1], id=filas[0][0])
         for _, _, id_emp, nombre, correo, direccion, salario, fecha_contrato in filas:
+            # Un departamento sin empleados trae una fila con los datos del empleado en NULL
             if id_emp is not None:
                 empleado = Empleado(
                     nombre=nombre,

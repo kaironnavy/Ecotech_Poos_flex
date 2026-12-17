@@ -1,4 +1,9 @@
+"""Clase Usuario: cuenta para iniciar sesión."""
+
+
 class Usuario:
+    """Cuenta de un empleado. Guarda el hash de la contraseña, nunca la contraseña."""
+    # Reglas para el nombre de usuario, la contraseña y los roles
     MIN_USUARIO = 3
     MAX_USUARIO = 40
     MIN_CLAVE = 6
@@ -15,17 +20,20 @@ class Usuario:
 
     @classmethod
     def normalizar_usuario(cls, nombre):
+        """Deja el usuario en minúsculas y revisa largo y caracteres."""
         if not isinstance(nombre, str):
             raise TypeError("El usuario debe ser texto.")
         nombre = nombre.strip().lower()
         if not cls.MIN_USUARIO <= len(nombre) <= cls.MAX_USUARIO:
             raise ValueError("Usuario fuera del largo permitido.")
+        # Solo letras, números, punto y guion bajo: no pasan comillas ni espacios
         if not all(c.isascii() and (c.isalnum() or c in ("_", ".")) for c in nombre):
             raise ValueError("Use letras ASCII, números, punto o guion bajo.")
         return nombre
 
     @classmethod
     def validar_clave(cls, clave):
+        """La contraseña debe tener al menos 6 caracteres."""
         if not isinstance(clave, str):
             raise TypeError("La contraseña debe ser texto.")
         if len(clave) < cls.MIN_CLAVE:
@@ -34,6 +42,7 @@ class Usuario:
 
     @classmethod
     def validar_rol(cls, rol):
+        """El rol tiene que ser admin o empleado."""
         if rol not in cls.ROLES_PERMITIDOS:
             raise ValueError("Rol de usuario no válido.")
         return rol

@@ -1,3 +1,4 @@
+"""Menú principal y opciones del administrador: empleados, departamentos y proyectos."""
 import sqlite3
 import pymysql
 from dominio.empleado import Empleado
@@ -9,12 +10,18 @@ from persistencia.proyecto_dao import ProyectoDAO
 from dominio.reporte import imprimir_reportes
 from servicios.permisos import exigir_admin, exigir_sesion
 from presentacion.menu_indicadores import menu_indicadores
+from dominio.errores import ReglaNegocioError
+from presentacion.menu_horas import menu_horas
+from presentacion.menu_revision import menu_revision
+from servicios import proyectos as servicio_proyectos
 
+# Errores de BD de los dos motores, para mostrar mensajes sin detalles internos
 IntegrityError = (sqlite3.IntegrityError, pymysql.err.IntegrityError)
 OperationalError = (sqlite3.OperationalError, pymysql.err.OperationalError)
 
 
 
+# Funciones para pedir datos: repiten la pregunta hasta que el dato sea válido
 def solicitar_nombre():
     while True:
         valor = input("Nombre: ")
@@ -46,6 +53,7 @@ def solicitar_salario():
     while True:
         texto = input("Salario: ").strip()
         try:
+            # float() falla si no es número y validar_salario() si es 0 o negativo
             valor = float(texto)
             return Empleado.validar_salario(valor)
         except ValueError:
@@ -75,6 +83,7 @@ def solicitar_id(mensaje="ID del empleado: "):
 
 
 
+# CRUD de empleados (solo admin)
 def crear_empleado():
     nombre = solicitar_nombre()
     correo = solicitar_correo()
@@ -89,6 +98,7 @@ def crear_empleado():
         fecha_contrato=fecha_contrato,
     )
     try:
+        # Si el correo ya existe, el UNIQUE de la BD lanza IntegrityError
         EmpleadoDAO.insertar(empleado)
     except IntegrityError:
         print("No se pudo registrar: ese correo ya está registrado.")
@@ -142,6 +152,7 @@ def actualizar_empleado():
     nuevo_salario = solicitar_salario()
     nueva_fecha_contrato = solicitar_fecha_contrato()
 
+    # Si no cambió ningún dato no se hace el UPDATE
     if (
         nuevo_nombre == empleado.nombre
         and nuevo_correo == empleado.correo
@@ -177,6 +188,7 @@ def eliminar_empleado():
         return
 
     print(f"Seleccionado: {empleado.id} - {empleado.nombre} ({empleado.correo})")
+    # Se pide confirmación antes de borrar
     confirmar = input("¿Confirmas eliminar este empleado? (s/n): ").strip().lower()
     if confirmar != "s":
         print("Eliminación cancelada.")
@@ -184,6 +196,9 @@ def eliminar_empleado():
 
     try:
         filas = EmpleadoDAO.eliminar(empleado.id)
+    except IntegrityError:
+        # Con las claves foráneas activas en SQLite, ya no quedan cuentas huérfanas
+        print("No se puede eliminar: el empleado tiene cuenta de usuario, asignaciones o registros de horas.")
     except OperationalError:
         print("No se pudo acceder a la base de datos.")
     else:
@@ -192,7 +207,9 @@ def eliminar_empleado():
 
 
 
+# Departamento de cada empleado
 def seleccionar_departamento():
+    """Muestra los departamentos y pide uno. Retorna None si no existe."""
     departamentos = DepartamentoDAO.listar()
     if not departamentos:
         print("No hay departamentos registrados.")
@@ -210,6 +227,7 @@ def seleccionar_departamento():
 
 
 def asignar_departamento():
+    """Asigna un empleado a un departamento y lo guarda en la BD."""
     empleado = EmpleadoDAO.buscar_por_id(solicitar_id())
     if empleado is None:
         print("No existe ese empleado.")
@@ -232,6 +250,7 @@ def asignar_departamento():
 
 
 def mostrar_departamento():
+    """Muestra un departamento con sus empleados."""
     id_dep = solicitar_id("ID del departamento: ")
     try:
         departamento = DepartamentoDAO.buscar_con_empleados(id_dep)
@@ -251,6 +270,7 @@ def mostrar_departamento():
 
 
 
+# CRUD de departamentos (solo admin)
 def solicitar_nombre_departamento():
     while True:
         valor = input("Nombre del departamento: ")
@@ -334,6 +354,7 @@ def eliminar_departamento():
 
 
 
+# Proyectos (solo admin). Actualizar y eliminar pasan por el servicio para respetar el cierre
 def solicitar_nombre_proyecto():
     while True:
         valor = input("Nombre del proyecto: ")
@@ -365,7 +386,7 @@ def listar_proyectos():
         print("Todavía no hay proyectos registrados.")
     else:
         for proyecto in proyectos:
-            print(f"{proyecto.id}: {proyecto.nombre}")
+            print(f"{proyecto.id}: {proyecto.nombre} [{proyecto.estado}]")
 
 
 def buscar_proyecto():
@@ -382,47 +403,54 @@ def buscar_proyecto():
         print(proyecto.mostrar_datos())
 
 
-def actualizar_proyecto():
+def actualizar_proyecto(usuario_actual):
     proyecto = ProyectoDAO.buscar_por_id(solicitar_id("ID del proyecto: "))
     if proyecto is None:
         print("No existe un proyecto con ese ID.")
         return
-
+    # Aviso rápido; el servicio igual vuelve a revisar el estado antes de guardar
+    if not proyecto.esta_activo():
+        print("El proyecto está cerrado: solo se puede consultar.")
+        return
     nuevo_nombre = solicitar_nombre_proyecto()
     if nuevo_nombre == proyecto.nombre:
         print("El nombre es el mismo; no hay cambios.")
         return
-
-    proyecto.nombre = nuevo_nombre
     try:
-        filas = ProyectoDAO.actualizar(proyecto)
+        servicio_proyectos.renombrar_proyecto(usuario_actual, proyecto.id, nuevo_nombre)
+    except (PermissionError, ReglaNegocioError, LookupError, ValueError) as error:
+        print(error)
     except OperationalError:
         print("No se pudo acceder a la base de datos.")
     else:
-        if filas == 1:
-            print("Proyecto actualizado correctamente.")
+        print("Proyecto actualizado correctamente.")
 
 
-def eliminar_proyecto():
+def eliminar_proyecto(usuario_actual):
     proyecto = ProyectoDAO.buscar_por_id(solicitar_id("ID del proyecto: "))
     if proyecto is None:
         print("No existe un proyecto con ese ID.")
         return
-
-    print(f"Seleccionado: {proyecto.id} - {proyecto.nombre}")
+    print(f"Seleccionado: {proyecto.id} - {proyecto.nombre} [{proyecto.estado}]")
     confirmar = input("¿Confirmas eliminar este proyecto? (s/n): ").strip().lower()
     if confirmar != "s":
         print("Eliminación cancelada.")
         return
-
     try:
-        filas = ProyectoDAO.eliminar(proyecto.id)
+        servicio_proyectos.eliminar_proyecto(usuario_actual, proyecto.id)
+    except (PermissionError, ReglaNegocioError, LookupError) as error:
+        print(error)
+    except IntegrityError:
+        # La clave foránea no deja borrar un proyecto con asignaciones u horas
+        print("No se puede eliminar: el proyecto tiene empleados asignados o registros de horas.")
     except OperationalError:
         print("No se pudo acceder a la base de datos.")
     else:
-        if filas == 1:
-            print("Proyecto eliminado correctamente.")
+        print("Proyecto eliminado correctamente.")
+
+
 def consultar_mi_ficha(usuario_actual):
+    """Cualquier usuario con sesión ve su propia ficha de empleado."""
     try:
         exigir_sesion(usuario_actual)
         empleado = EmpleadoDAO.buscar_por_id(usuario_actual["empleado_id"])
@@ -440,6 +468,7 @@ def consultar_mi_ficha(usuario_actual):
 
 
 def ver_reportes(usuario_actual):
+    """Reportes de empleados (solo admin): general y por departamento."""
     try:
         exigir_admin(usuario_actual)
     except PermissionError as error:
@@ -457,6 +486,7 @@ def ver_reportes(usuario_actual):
 
 
 def menu_empleados(usuario_actual):
+    """Menú principal después del login. Las opciones [Admin] exigen ese rol."""
     while True:
         print(f"\n--- MENÚ ECOTECH (Usuario: {usuario_actual['nombre_usuario']} | Rol: {usuario_actual['rol']}) ---")
         print("1. Registrar empleado [Admin]")
@@ -478,19 +508,27 @@ def menu_empleados(usuario_actual):
         print("17. Consultar mi ficha laboral")
         print("18. Reportes de empleados (Polimorfismo) [Admin]")
         print("19. Indicadores económicos (UF)")
+        print("20. Registro de horas [Empleado]")
+        print("21. Asignaciones, revisión y cierre de proyectos [Admin]")
         print("0. Cerrar sesión")
         opcion = input("Opción: ").strip()
 
+        # Opciones que no exigen ser admin (cada una revisa sus propios permisos)
         if opcion == "17":
             consultar_mi_ficha(usuario_actual)
             continue
         if opcion == "19":
             menu_indicadores(usuario_actual)
             continue
+
+        if opcion == "20":
+            menu_horas(usuario_actual)
+            continue
         if opcion == "0":
             break
 
         try:
+            # Desde aquí todas las opciones son solo para el admin
             exigir_admin(usuario_actual)
         except PermissionError as error:
             print(error)
@@ -525,10 +563,12 @@ def menu_empleados(usuario_actual):
         elif opcion == "14":
             buscar_proyecto()
         elif opcion == "15":
-            actualizar_proyecto()
+            actualizar_proyecto(usuario_actual)
         elif opcion == "16":
-            eliminar_proyecto()
+            eliminar_proyecto(usuario_actual)
         elif opcion == "18":
             ver_reportes(usuario_actual)
+        elif opcion == "21":
+            menu_revision(usuario_actual)
         else:
-            print("Elige una opción válida entre 0 y 19.")
+            print("Elige una opción válida entre 0 y 21.")

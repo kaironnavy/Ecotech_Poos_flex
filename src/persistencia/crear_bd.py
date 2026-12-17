@@ -1,3 +1,4 @@
+"""Creación de las tablas con los scripts de la carpeta sql/."""
 import os
 import sys
 
@@ -6,107 +7,58 @@ RUTA_SRC = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 if RUTA_SRC not in sys.path:
     sys.path.insert(0, RUTA_SRC)
 
-from persistencia.conexion import abrir_conexion, obtener_motor
+from persistencia.conexion import obtener_motor, transaccion
+
+# Los scripts SQL de cada motor están en la carpeta sql/ del proyecto
+CARPETA_SQL = os.path.join(os.path.dirname(RUTA_SRC), "sql")
+# Primero las tablas que dependen de otras, por las claves foráneas
+TABLAS_EN_ORDEN_DE_BORRADO = [
+    "registro_horas", "asignacion", "proyecto", "usuario", "empleado", "departamento", "indicador",
+]
+
+
+def leer_sentencias(nombre_archivo):
+    """Lee un script .sql y lo separa en sentencias (ignora líneas de comentario)."""
+    ruta = os.path.join(CARPETA_SQL, nombre_archivo)
+    with open(ruta, encoding="utf-8") as archivo:
+        lineas = [linea for linea in archivo if not linea.strip().startswith("--")]
+    return [s.strip() for s in "".join(lineas).split(";") if s.strip()]
+
+
+def columnas_de(cursor, tabla):
+    """Nombres de las columnas de una tabla (cada motor lo consulta distinto)."""
+    if obtener_motor() == "sqlite":
+        cursor.execute(f"PRAGMA table_info({tabla})")
+        return {fila[1] for fila in cursor.fetchall()}
+    cursor.execute(
+        "SELECT COLUMN_NAME FROM information_schema.COLUMNS "
+        "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = %s",
+        (tabla,),
+    )
+    return {fila[0] for fila in cursor.fetchall()}
 
 
 def crear_tablas():
-    conexion = abrir_conexion()
-    cursor = conexion.cursor()
+    """Crea las tablas que falten y actualiza una BD de la versión anterior.
 
-    if obtener_motor() == "sqlite":
-        sql_departamento = """
-        CREATE TABLE IF NOT EXISTS departamento (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            nombre TEXT NOT NULL UNIQUE
-        )
-        """
-        sql_empleado = """
-        CREATE TABLE IF NOT EXISTS empleado (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            nombre TEXT NOT NULL,
-            correo TEXT NOT NULL UNIQUE,
-            direccion TEXT NOT NULL,
-            salario REAL NOT NULL,
-            fecha_contrato TEXT NOT NULL,
-            departamento_id INTEGER NULL,
-            FOREIGN KEY (departamento_id) REFERENCES departamento(id)
-        )
-        """
-        sql_proyecto = """
-        CREATE TABLE IF NOT EXISTS proyecto (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            nombre TEXT NOT NULL
-        )
-        """
-        sql_usuario = """
-        CREATE TABLE IF NOT EXISTS usuario (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            nombre_usuario TEXT NOT NULL UNIQUE,
-            password_hash TEXT NOT NULL,
-            empleado_id INTEGER NOT NULL UNIQUE,
-            rol TEXT NOT NULL DEFAULT 'empleado',
-            FOREIGN KEY (empleado_id) REFERENCES empleado(id)
-        )
-        """
-        sql_indicador = """
-        CREATE TABLE IF NOT EXISTS indicador (
-            codigo VARCHAR(10) NOT NULL,
-            fecha CHAR(10) NOT NULL,
-            valor DOUBLE NOT NULL,
-            PRIMARY KEY (codigo, fecha)
-        )
-        """
-    else:
-        sql_departamento = """
-        CREATE TABLE IF NOT EXISTS departamento (
-            id INT PRIMARY KEY AUTO_INCREMENT,
-            nombre VARCHAR(100) NOT NULL UNIQUE
-        )
-        """
-        sql_empleado = """
-        CREATE TABLE IF NOT EXISTS empleado (
-            id INT PRIMARY KEY AUTO_INCREMENT,
-            nombre VARCHAR(100) NOT NULL,
-            correo VARCHAR(150) NOT NULL UNIQUE,
-            direccion VARCHAR(150) NOT NULL,
-            salario DECIMAL(10, 2) NOT NULL,
-            fecha_contrato DATE NOT NULL,
-            departamento_id INT NULL,
-            FOREIGN KEY (departamento_id) REFERENCES departamento(id)
-        )
-        """
-        sql_proyecto = """
-        CREATE TABLE IF NOT EXISTS proyecto (
-            id INT PRIMARY KEY AUTO_INCREMENT,
-            nombre VARCHAR(100) NOT NULL
-        )
-        """
-        sql_usuario = """
-        CREATE TABLE IF NOT EXISTS usuario (
-            id INT PRIMARY KEY AUTO_INCREMENT,
-            nombre_usuario VARCHAR(40) NOT NULL UNIQUE,
-            password_hash VARCHAR(255) NOT NULL,
-            empleado_id INT NOT NULL UNIQUE,
-            rol VARCHAR(20) NOT NULL DEFAULT 'empleado',
-            FOREIGN KEY (empleado_id) REFERENCES empleado(id)
-        )
-        """
-        sql_indicador = """
-        CREATE TABLE IF NOT EXISTS indicador (
-            codigo VARCHAR(10) NOT NULL,
-            fecha CHAR(10) NOT NULL,
-            valor DOUBLE NOT NULL,
-            PRIMARY KEY (codigo, fecha)
-        )
-        """
+    No borra datos: usa CREATE TABLE IF NOT EXISTS y solo agrega las
+    columnas nuevas de proyecto cuando todavía no existen.
+    """
+    motor = obtener_motor()
+    with transaccion() as cursor:
+        for sentencia in leer_sentencias(f"{motor}_esquema.sql"):
+            cursor.execute(sentencia)
+        # Si proyecto no tiene la columna estado, la BD es de la versión anterior
+        if "estado" not in columnas_de(cursor, "proyecto"):
+            for sentencia in leer_sentencias(f"{motor}_actualizacion.sql"):
+                cursor.execute(sentencia)
 
-    cursor.execute(sql_departamento)
-    cursor.execute(sql_empleado)
-    cursor.execute(sql_proyecto)
-    cursor.execute(sql_usuario)
-    cursor.execute(sql_indicador)
-    conexion.commit()
-    conexion.close()
+
+def borrar_tablas():
+    """Solo para pruebas automáticas: deja la BD vacía."""
+    with transaccion() as cursor:
+        for tabla in TABLAS_EN_ORDEN_DE_BORRADO:
+            cursor.execute(f"DROP TABLE IF EXISTS {tabla}")
 
 
 if __name__ == "__main__":
